@@ -1,0 +1,26 @@
+# Argo CD project for the platform add-ons: only this repository and the pinned Helm chart
+# repositories may be deployed, into this cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: KSYS Life platform add-ons (ksys-life-insurance-platform-addon)
+  sourceRepos:
+    - git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+    - https://argoproj.github.io/argo-helm
+    - https://kubernetes-sigs.github.io/metrics-server/
+    - https://charts.external-secrets.io
+    - https://kubernetes.github.io/autoscaler
+    - https://aws.github.io/eks-charts
+    - https://kubernetes-sigs.github.io/external-dns/
+    - https://prometheus-community.github.io/helm-charts
+    - https://charts.konghq.com
+    - https://istio-release.storage.googleapis.com/charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"

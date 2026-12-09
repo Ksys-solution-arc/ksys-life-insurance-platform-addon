@@ -1,0 +1,38 @@
+# Argo CD manages itself from addons/argo-cd (prod). Settings live in addons/argo-cd/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-cd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-cd
+      targetRevision: 10.20.6
+      helm:
+        releaseName: argo-cd
+        valueFiles:
+          - $values/addons/argo-cd/values.yaml
+          - $values/addons/argo-cd/values-prod.yaml
+    - repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

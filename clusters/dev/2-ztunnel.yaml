@@ -1,0 +1,38 @@
+# Istio ambient per-node proxy (mTLS between pods) (dev). Settings live in addons/ztunnel/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ztunnel
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://istio-release.storage.googleapis.com/charts
+      chart: ztunnel
+      targetRevision: 1.32.1
+      helm:
+        releaseName: ztunnel
+        valueFiles:
+          - $values/addons/ztunnel/values.yaml
+          - $values/addons/ztunnel/values-dev.yaml
+    - repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

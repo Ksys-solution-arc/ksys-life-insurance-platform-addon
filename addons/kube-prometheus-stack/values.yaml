@@ -1,0 +1,29 @@
+# Prometheus, Alertmanager and Grafana. Picks up ServiceMonitors/PodMonitors from every
+# namespace (Kong, KSYS services), stores data on encrypted gp3 volumes.
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+
+alertmanager:
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+grafana:
+  defaultDashboardsTimezone: browser
+  persistence:
+    enabled: true
+    storageClassName: gp3
+    size: 10Gi

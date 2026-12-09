@@ -1,0 +1,5 @@
+replicaCount: 2
+webhook:
+  replicaCount: 2
+certController:
+  replicaCount: 2

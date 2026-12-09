@@ -1,0 +1,13 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+plan.txt
+crash.log
+.terraform.tfstate.lock.info
+rendered/
+checkov.sarif
+# real Argo CD repository credentials must never be committed
+repo-credentials.yaml
+argocd-deploy-key*

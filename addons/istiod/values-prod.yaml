@@ -1,0 +1,8 @@
+# 2+ replicas: the chart also adds a PodDisruptionBudget (minAvailable 1)
+autoscaleMin: 2
+autoscaleMax: 5
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi

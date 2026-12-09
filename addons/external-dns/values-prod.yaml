@@ -1,0 +1,3 @@
+domainFilters:
+  - ksyslife.example.com
+txtOwnerId: ksys-prod-eks

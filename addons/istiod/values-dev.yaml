@@ -1,0 +1,7 @@
+autoscaleMin: 1
+autoscaleMax: 2
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi

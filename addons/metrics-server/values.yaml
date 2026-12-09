@@ -1,0 +1,3 @@
+# metrics-server: CPU/memory for HorizontalPodAutoscalers (e.g. Kong) and kubectl top.
+podDisruptionBudget:
+  enabled: false

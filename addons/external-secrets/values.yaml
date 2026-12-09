@@ -1,0 +1,8 @@
+# External Secrets Operator: copies AWS Secrets Manager values into Kubernetes Secrets.
+# AWS permissions: Pod Identity role ksys-<env>-external-secrets on external-secrets/external-secrets,
+# limited to ksys-<env>/* secrets (not the RDS master secret).
+installCRDs: true
+
+serviceAccount:
+  create: true
+  name: external-secrets

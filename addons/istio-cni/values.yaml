@@ -1,0 +1,7 @@
+# Istio CNI node agent (one per node). Redirects traffic of pods in ambient namespaces through
+# that node's ztunnel, without changing the pods. Chained after the Amazon VPC CNI; the chart's
+# default paths (/opt/cni/bin, /etc/cni/net.d) match EKS nodes.
+#
+# EKS note: if security groups for pods (SecurityGroupPolicy, ENABLE_POD_ENI) are ever enabled,
+# the VPC CNI must use POD_SECURITY_GROUP_ENFORCING_MODE=standard or health probes fail.
+profile: ambient

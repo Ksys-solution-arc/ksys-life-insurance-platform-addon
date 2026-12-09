@@ -1,0 +1,6 @@
+clusterName: ksys-prod-eks
+replicaCount: 2
+
+# VPC from the infrastructure repo (Name tag), instead of instance metadata
+vpcTags:
+  Name: ksys-prod-vpc

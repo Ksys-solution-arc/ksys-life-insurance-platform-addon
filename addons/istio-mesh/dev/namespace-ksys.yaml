@@ -1,0 +1,9 @@
+# Namespace for the KSYS services (deployed by the app deployment repository). Created here so it
+# joins the ambient mesh from the start: every pod in it gets mTLS through ztunnel, with no
+# sidecar and no change to the services.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ksys
+  labels:
+    istio.io/dataplane-mode: ambient

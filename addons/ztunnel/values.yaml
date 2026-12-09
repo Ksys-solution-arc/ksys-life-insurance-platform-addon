@@ -1,0 +1,4 @@
+# ztunnel: the shared per-node proxy of ambient mode (one per node, DaemonSet). Encrypts and
+# decrypts traffic between pods in ambient namespaces with mTLS (HBONE, port 15008).
+# A new node gets its own ztunnel automatically; upgrades roll node by node.
+{}

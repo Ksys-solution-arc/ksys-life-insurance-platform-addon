@@ -1,0 +1,42 @@
+# Kong Gateway data plane (Konnect hybrid mode) (prod). Settings live in addons/kong/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kong
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://charts.konghq.com
+      chart: kong
+      targetRevision: 3.4.1
+      helm:
+        releaseName: kong
+        valueFiles:
+          - $values/addons/kong/values.yaml
+          - $values/addons/kong/values-prod.yaml
+    - repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kong
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    managedNamespaceMetadata:
+      labels:
+        elbv2.k8s.aws/pod-readiness-gate-inject: "enabled"
+        istio.io/dataplane-mode: "ambient"
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

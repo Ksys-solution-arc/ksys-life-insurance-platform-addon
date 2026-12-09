@@ -1,0 +1,7 @@
+# istiod: the Istio control plane ("brain"). Gives every workload its identity certificate
+# (renewed automatically) and sends configuration to ztunnel. Ambient mode: no sidecars.
+profile: ambient
+
+meshConfig:
+  # Access logs from waypoints, if any are added later
+  accessLogFile: /dev/stdout

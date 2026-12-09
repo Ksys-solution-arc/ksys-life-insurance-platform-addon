@@ -1,0 +1,13 @@
+# Cluster Autoscaler v1.37.0 (matches EKS 1.37). AWS permissions: Pod Identity role
+# ksys-<env>-cluster-autoscaler (infrastructure repo) on service account kube-system/cluster-autoscaler.
+awsRegion: us-east-1
+
+rbac:
+  serviceAccount:
+    create: true
+    name: cluster-autoscaler
+
+extraArgs:
+  balance-similar-node-groups: true
+  skip-nodes-with-local-storage: false
+  expander: least-waste

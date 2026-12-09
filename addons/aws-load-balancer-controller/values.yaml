@@ -1,0 +1,12 @@
+# AWS Load Balancer Controller. Its job here: keep the Kong pod IPs registered in the ALB target
+# group ksys-<env>-kong that Terraform created (addons/kong/alb, TargetGroupBinding). It does not
+# create or change the ALB itself. It could also create extra load balancers from Kubernetes.
+# AWS permissions: Pod Identity role ksys-<env>-aws-lb-controller on kube-system/aws-load-balancer-controller.
+region: us-east-1
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+
+# Leave plain LoadBalancer Services alone unless they ask for this controller explicitly.
+enableServiceMutatorWebhook: false

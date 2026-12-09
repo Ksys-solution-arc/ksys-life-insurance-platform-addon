@@ -1,0 +1,19 @@
+# external-dns: Route 53 records from Service/Ingress host names, only inside this environment's
+# zone and never deleting records it did not create (upsert-only).
+# AWS permissions: Pod Identity role ksys-<env>-external-dns on external-dns/external-dns.
+provider:
+  name: aws
+
+env:
+  - name: AWS_DEFAULT_REGION
+    value: us-east-1
+
+policy: upsert-only
+registry: txt
+sources:
+  - service
+  - ingress
+
+serviceAccount:
+  create: true
+  name: external-dns

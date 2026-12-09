@@ -1,0 +1,62 @@
+# Checks every add-on before Argo CD sees it: YAML style, then each Helm chart rendered with
+# its dev and prod values and every manifest checked against Kubernetes / CRD schemas.
+# Merging to main is the deployment: Argo CD pulls main into the clusters.
+name: validate
+
+on:
+  pull_request:
+    paths: ["addons/**", "clusters/**", "bootstrap/argocd/**", ".github/workflows/validate.yml", ".yamllint.yaml"]
+  push:
+    branches: [main]
+    paths: ["addons/**", "clusters/**", "bootstrap/argocd/**"]
+
+permissions:
+  contents: read
+
+env:
+  HELM_VERSION: v4.3.3
+  KUBECONFORM_VERSION: v0.8.0
+  K8S_VERSION: 1.37.0
+  CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+
+jobs:
+  lint:
+    name: yamllint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install yamllint && yamllint --strict .
+
+  render:
+    name: Render and check manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Install kubeconform
+        run: |
+          url="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "$url" | sudo tar xz -C /usr/local/bin kubeconform
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Render Helm add-ons and check Kong (chart, version and values read from clusters/<env>)
+        env:
+          KUBE_VERSION: ${{ env.K8S_VERSION }}
+        run: |
+          pip install pyyaml
+          python3 .github/scripts/render_addons.py
+
+      - name: kubeconform
+        run: |
+          kubeconform -strict -summary -kubernetes-version "$K8S_VERSION" \
+            -schema-location default -schema-location "$CRD_SCHEMAS" \
+            -skip Kustomization,CustomResourceDefinition \
+            rendered addons/storage addons/secret-store addons/kong/secrets addons/kong/alb addons/istio-mesh clusters \
+            bootstrap/argocd/project.yaml bootstrap/argocd/root-dev.yaml bootstrap/argocd/root-prod.yaml

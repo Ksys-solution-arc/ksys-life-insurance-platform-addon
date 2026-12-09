@@ -1,0 +1,20 @@
+# Root ("app of apps") for the prod cluster: Argo CD creates every Application in clusters/prod
+# and keeps them in sync with the main branch. Apply once: kubectl apply -f bootstrap/argocd/root-prod.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-root
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+    targetRevision: main
+    path: clusters/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

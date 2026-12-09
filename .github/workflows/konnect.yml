@@ -1,0 +1,236 @@
+# Kong Konnect control plane (Terraform, konnect/environments/<env>).
+#   pull request  -> fmt, validate, tflint, Checkov, plan dev + prod (read-only roles)
+#   push to main  -> apply dev, then apply prod (GitHub environment "prod" needs an approval)
+#
+# Repository secret:    KONNECT_SPAT                      Konnect system account token
+# Repository variables: KONNECT_PLAN_ROLE_ARN_DEV/_PROD    bootstrap/aws-ci-roles outputs
+#                       KONNECT_APPLY_ROLE_ARN_DEV/_PROD
+#                       TF_STATE_BUCKET_DEV/_PROD
+name: konnect
+
+on:
+  pull_request:
+    paths: ["konnect/**", ".github/workflows/konnect.yml", ".tflint.hcl", ".checkov.yaml"]
+  push:
+    branches: [main]
+    paths: ["konnect/**", ".github/workflows/konnect.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: konnect-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: 1.17.3
+  TFLINT_VERSION: v0.66.0
+  CHECKOV_VERSION: 3.4.14
+  PYTHON_VERSION: "3.13"
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: terraform validate
+        run: |
+          for dir in konnect/environments/dev konnect/environments/prod bootstrap/aws-ci-roles; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: tflint
+        run: |
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Checkov
+        run: |
+          pip install "checkov==${CHECKOV_VERSION}"
+          checkov --config-file .checkov.yaml -d . --output cli --output sarif --output-file-path console,checkov.sarif
+
+      - name: Upload Checkov results
+        if: always() && hashFiles('checkov.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true # private repositories without code scanning cannot accept SARIF
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+
+  plan:
+    name: Plan ${{ matrix.env }}
+    if: github.event_name == 'pull_request'
+    needs: static
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    env:
+      KONNECT_SPAT: ${{ secrets.KONNECT_SPAT }}
+    steps:
+      - name: Check repository settings
+        env:
+          ROLE: ${{ matrix.env == 'prod' && vars.KONNECT_PLAN_ROLE_ARN_PROD || vars.KONNECT_PLAN_ROLE_ARN_DEV }}
+          BUCKET: ${{ matrix.env == 'prod' && vars.TF_STATE_BUCKET_PROD || vars.TF_STATE_BUCKET_DEV }}
+        run: |
+          missing=""
+          [ -n "$KONNECT_SPAT" ] || missing="$missing secret:KONNECT_SPAT"
+          [ -n "$ROLE" ] || missing="$missing variable:KONNECT_PLAN_ROLE_ARN_<ENV>"
+          [ -n "$BUCKET" ] || missing="$missing variable:TF_STATE_BUCKET_<ENV>"
+          if [ -n "$missing" ]; then
+            echo "::error::Setup not finished (README > Setup, steps 2-4). Missing:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ matrix.env == 'prod' && vars.KONNECT_PLAN_ROLE_ARN_PROD || vars.KONNECT_PLAN_ROLE_ARN_DEV }}
+
+      - name: terraform plan
+        working-directory: konnect/environments/${{ matrix.env }}
+        env:
+          STATE_BUCKET: ${{ matrix.env == 'prod' && vars.TF_STATE_BUCKET_PROD || vars.TF_STATE_BUCKET_DEV }}
+        run: |
+          terraform init -backend-config=backend.hcl -backend-config="bucket=${STATE_BUCKET}"
+          # -lock=false: the plan role can read state but not write the lock file
+          terraform plan -lock=false -no-color -out=tfplan | tee plan.txt
+
+      - name: Plan summary
+        if: always()
+        working-directory: konnect/environments/${{ matrix.env }}
+        run: |
+          {
+            echo "### Konnect plan: ${{ matrix.env }}"
+            echo '```'
+            grep -E '^(Plan:|No changes|Error)' plan.txt || echo "see job log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply-dev:
+    name: Apply dev
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: static
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      KONNECT_SPAT: ${{ secrets.KONNECT_SPAT }}
+    steps:
+      - name: Check repository settings
+        env:
+          ROLE: ${{ vars.KONNECT_APPLY_ROLE_ARN_DEV }}
+          BUCKET: ${{ vars.TF_STATE_BUCKET_DEV }}
+        run: |
+          missing=""
+          [ -n "$KONNECT_SPAT" ] || missing="$missing secret:KONNECT_SPAT"
+          [ -n "$ROLE" ] || missing="$missing variable:KONNECT_APPLY_ROLE_ARN_DEV"
+          [ -n "$BUCKET" ] || missing="$missing variable:TF_STATE_BUCKET_DEV"
+          if [ -n "$missing" ]; then
+            echo "::error::Setup not finished (README > Setup, steps 2-4). Missing:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ vars.KONNECT_APPLY_ROLE_ARN_DEV }}
+
+      - name: terraform apply
+        working-directory: konnect/environments/dev
+        run: |
+          terraform init -backend-config=backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET_DEV }}"
+          terraform apply -auto-approve
+
+  apply-prod:
+    name: Apply prod
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: apply-dev
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      KONNECT_SPAT: ${{ secrets.KONNECT_SPAT }}
+    steps:
+      - name: Check repository settings
+        env:
+          ROLE: ${{ vars.KONNECT_APPLY_ROLE_ARN_PROD }}
+          BUCKET: ${{ vars.TF_STATE_BUCKET_PROD }}
+        run: |
+          missing=""
+          [ -n "$KONNECT_SPAT" ] || missing="$missing secret:KONNECT_SPAT"
+          [ -n "$ROLE" ] || missing="$missing variable:KONNECT_APPLY_ROLE_ARN_PROD"
+          [ -n "$BUCKET" ] || missing="$missing variable:TF_STATE_BUCKET_PROD"
+          if [ -n "$missing" ]; then
+            echo "::error::Setup not finished (README > Setup, steps 2-4). Missing:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ vars.KONNECT_APPLY_ROLE_ARN_PROD }}
+
+      - name: terraform apply
+        working-directory: konnect/environments/prod
+        run: |
+          terraform init -backend-config=backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET_PROD }}"
+          terraform apply -auto-approve

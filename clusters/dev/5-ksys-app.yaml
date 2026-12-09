@@ -1,0 +1,68 @@
+# KSYS application (dev): the services and portal pages from ksys-life-insurance-app-gitops.
+# Own Argo CD project: that repository can deploy only into namespace ksys (created and joined to
+# the Istio mesh by istio-mesh) and only the kinds listed below; no cluster-wide resources.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ksys-apps
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  description: KSYS Life Insurance services (ksys-life-insurance-app-gitops)
+  sourceRepos:
+    - git@github.com:Ksys-solution-arc/ksys-life-insurance-app-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: ksys
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: batch
+      kind: Job
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: external-secrets.io
+      kind: ExternalSecret
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ksys-app
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: ksys-apps
+  source:
+    repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-app-gitops.git
+    targetRevision: main
+    path: charts/ksys-app
+    helm:
+      releaseName: ksys
+      valueFiles:
+        - ../../environments/dev/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ksys
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

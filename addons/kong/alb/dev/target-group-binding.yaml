@@ -1,0 +1,14 @@
+# Registers the Kong pods (Service kong-proxy) in the ALB target group that the infrastructure
+# repo's Terraform created. The controller adds and removes pod IPs as Kong pods start and stop;
+# it never changes the ALB, listener or target group settings.
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: kong-proxy
+  namespace: kong
+spec:
+  targetGroupName: ksys-dev-kong
+  targetType: ip
+  serviceRef:
+    name: kong-proxy
+    port: 80

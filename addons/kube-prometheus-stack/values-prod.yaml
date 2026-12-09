@@ -1,0 +1,14 @@
+prometheus:
+  prometheusSpec:
+    replicas: 2
+    retention: 30d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          resources:
+            requests:
+              storage: 100Gi
+
+alertmanager:
+  alertmanagerSpec:
+    replicas: 2

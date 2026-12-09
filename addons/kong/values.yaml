@@ -1,0 +1,119 @@
+# Kong Gateway data plane in Konnect hybrid mode (chart kong/kong).
+# The control plane is Kong-hosted (Konnect, created by konnect/ Terraform). These pods only
+# proxy traffic: no database, no Admin API, no Kong Manager; configuration arrives from Konnect
+# over mTLS using the client certificate in Secret kong-cluster-cert.
+#
+# Secrets (synced from AWS Secrets Manager by addons/kong/secrets/<env>):
+#   kong-cluster-cert  tls.crt / tls.key        ksys-<env>/kong/cluster-cert   (konnect/ Terraform)
+#   kong-konnect       control plane endpoints  ksys-<env>/kong/konnect        (konnect/ Terraform)
+#   kong-redis         password                 ksys-<env>/kong/redis          (infrastructure repo)
+#
+# Traffic: CloudFront -> ALB -> Kong pod IPs (port 8000) -> KSYS services.
+# The ALB and its target group ksys-<env>-kong are Terraform (infrastructure repo); the AWS Load
+# Balancer Controller registers these pods in it (addons/kong/alb, TargetGroupBinding). The ALB
+# health check calls /status/ready on port 8100, which turns 200 once Konnect config is loaded.
+# Short names: Service kong-proxy, Deployment kong
+fullnameOverride: kong
+
+image:
+  repository: kong/kong-gateway
+  tag: "3.16"
+
+ingressController:
+  enabled: false
+
+admin:
+  enabled: false
+
+manager:
+  enabled: false
+
+portal:
+  enabled: false
+
+portalapi:
+  enabled: false
+
+cluster:
+  enabled: false
+
+clustertelemetry:
+  enabled: false
+
+secretVolumes:
+  - kong-cluster-cert
+
+env:
+  role: data_plane
+  database: "off"
+  # The chart still opens the Admin API on 127.0.0.1 when admin.enabled is false; a Konnect data
+  # plane gets its configuration from the control plane and needs no Admin API at all.
+  admin_listen: "off"
+  konnect_mode: "on"
+  vitals: "off"
+  cluster_mtls: pki
+  cluster_cert: /etc/secrets/kong-cluster-cert/tls.crt
+  cluster_cert_key: /etc/secrets/kong-cluster-cert/tls.key
+  lua_ssl_trusted_certificate: system
+  cluster_control_plane:
+    valueFrom:
+      secretKeyRef:
+        name: kong-konnect
+        key: cluster_control_plane
+  cluster_server_name:
+    valueFrom:
+      secretKeyRef:
+        name: kong-konnect
+        key: cluster_server_name
+  cluster_telemetry_endpoint:
+    valueFrom:
+      secretKeyRef:
+        name: kong-konnect
+        key: cluster_telemetry_endpoint
+  cluster_telemetry_server_name:
+    valueFrom:
+      secretKeyRef:
+        name: kong-konnect
+        key: cluster_telemetry_server_name
+  proxy_access_log: /dev/stdout
+  proxy_error_log: /dev/stderr
+
+# Read by the rate-limiting plugin as {vault://env/ksys-redis-password}; the password never
+# leaves the cluster or reaches Konnect.
+customEnv:
+  ksys_redis_password:
+    valueFrom:
+      secretKeyRef:
+        name: kong-redis
+        key: password
+
+# TLS ends at the ALB. ClusterIP only: the ALB reaches the pods directly by IP, so nothing is
+# opened on the nodes.
+proxy:
+  enabled: true
+  type: ClusterIP
+  http:
+    enabled: true
+    servicePort: 80
+    containerPort: 8000
+  tls:
+    enabled: false
+
+# Readiness endpoint for Kubernetes and for the ALB health check (/status/ready on 8100).
+status:
+  enabled: true
+  http:
+    enabled: true
+    containerPort: 8100
+
+# Kong metrics (Prometheus plugin, enabled globally in Konnect) scraped by kube-prometheus-stack.
+serviceMonitor:
+  enabled: true
+  trustCRDsExist: true # CRDs come from kube-prometheus-stack (earlier sync wave)
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
