@@ -2,6 +2,8 @@
 #   pull request  -> fmt, validate, tflint, Checkov, plan dev + prod (read-only roles)
 #   push to main  -> apply dev, then apply prod (GitHub environment "prod" needs an approval)
 #
+# prod is OFF until the repository variable PROD_ENABLED is "true" (no prod plan or apply).
+#
 # Repository secret:    KONNECT_SPAT                      Konnect system account token
 # Repository variables: KONNECT_PLAN_ROLE_ARN_DEV/_PROD    bootstrap/aws-ci-roles outputs
 #                       KONNECT_APPLY_ROLE_ARN_DEV/_PROD
@@ -97,7 +99,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [dev, prod]
+        # prod only once the repository variable PROD_ENABLED is "true"
+        env: ${{ fromJSON(vars.PROD_ENABLED == 'true' && '["dev","prod"]' || '["dev"]') }}
     env:
       KONNECT_SPAT: ${{ secrets.KONNECT_SPAT }}
     steps:
@@ -193,7 +196,8 @@ jobs:
 
   apply-prod:
     name: Apply prod
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Only once PROD_ENABLED is "true" (the prod cluster and its AWS resources exist)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PROD_ENABLED == 'true'
     needs: apply-dev
     runs-on: ubuntu-latest
     environment: prod

@@ -113,7 +113,8 @@ no access keys are used anywhere.
 2. **Konnect account**: in Konnect, *Organization > System Accounts*, create `ksys-github-ci`, give it
    the *Control Plane Admin* role (or Organization Admin), create a token. Add it as the repository
    secret `KONNECT_SPAT`.
-3. **CI roles** (AWS admin credentials, from WSL):
+3. **CI roles** (AWS admin credentials, from WSL). `terraform.tfvars` lists `environments = ["dev"]`
+   for now; add `"prod"` and apply again when prod is built:
    ```bash
    cd bootstrap/aws-ci-roles
    terraform init && terraform apply
@@ -128,7 +129,8 @@ no access keys are used anywhere.
    | Variable | `KONNECT_APPLY_ROLE_ARN_DEV` / `_PROD` | `apply_role_arns` output |
    | Variable | `TF_STATE_BUCKET_DEV` / `_PROD` | `state_buckets` output |
    | Environment | `dev` | no reviewers |
-   | Environment | `prod` | required reviewers (approval before prod apply) |
+   | Environment | `prod` | required reviewers (approval before prod apply), created when prod is built |
+   | Variable | `PROD_ENABLED` | leave unset while only dev exists; `true` once the prod cluster is built (turns on the prod plan and apply) |
 
 5. **Konnect apply**: merge to `main` (or run the `konnect` workflow). This creates the control plane
    and writes `ksys-<env>/kong/cluster-cert` and `ksys-<env>/kong/konnect` to Secrets Manager.
