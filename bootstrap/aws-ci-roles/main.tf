@@ -171,7 +171,7 @@ data "aws_iam_policy_document" "write" {
 
   statement {
     sid       = "WriteKonnectStateAndLock"
-    actions   = ["s3:PutObject", "s3:DeleteObject"]
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = ["${local.state_bucket[each.key]}/${local.state_key[each.key]}", "${local.state_bucket[each.key]}/${local.state_key[each.key]}.tflock"]
   }
 
