@@ -9,7 +9,7 @@ metadata:
 spec:
   project: platform
   sources:
-    - repoURL: https://istio-release.storage.googleapis.com/charts
+    - repoURL: https://blob.istio.io/istio-release/charts
       chart: base
       targetRevision: 1.32.1
       helm:
