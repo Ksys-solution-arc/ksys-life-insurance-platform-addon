@@ -3,7 +3,7 @@ aws_region         = "us-east-1"
 konnect_server_url = "https://in.api.konghq.com"
 
 # Same as the infrastructure repository's environments/dev/terraform.tfvars
-domain_name = "dev.ksyslife.example.com"
+domain_name = "dev.ksysglobaltech.online"
 
 # Kubernetes Services from the app repository
 app_namespace         = "ksys"
