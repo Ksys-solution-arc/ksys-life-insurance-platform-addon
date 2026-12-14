@@ -1,5 +1,5 @@
 global:
-  domain: argocd.dev.ksyslife.example.com
+  domain: argocd.dev.ksysglobaltech.online
 
 server:
   replicas: 1
