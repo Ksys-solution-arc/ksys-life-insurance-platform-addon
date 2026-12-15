@@ -38,6 +38,12 @@ variable "frontend_service_port" {
   default     = 80
 }
 
+variable "api_token_check" {
+  description = "Require a Keycloak access token on /api/* (turn on after the portals send tokens)"
+  type        = bool
+  default     = false
+}
+
 variable "rate_limit_per_second" {
   description = "Requests per second per client IP"
   type        = number

@@ -31,6 +31,30 @@ variable "frontend_service_port" {
   default     = 80
 }
 
+variable "keycloak_namespace" {
+  description = "Kubernetes namespace of Keycloak (keycloak repository)"
+  type        = string
+  default     = "keycloak"
+}
+
+variable "keycloak_service_name" {
+  description = "Kubernetes Service of Keycloak"
+  type        = string
+  default     = "keycloak"
+}
+
+variable "keycloak_service_port" {
+  description = "HTTP port of the Keycloak Service"
+  type        = number
+  default     = 8080
+}
+
+variable "api_token_check" {
+  description = "Require a valid Keycloak access token (audience ksys-api) on every /api/* route. Turn on only after the portals send tokens."
+  type        = bool
+  default     = false
+}
+
 variable "rate_limit_per_second" {
   description = "Requests per second per client IP across all data planes"
   type        = number

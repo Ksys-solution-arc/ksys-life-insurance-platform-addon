@@ -1,0 +1,9 @@
+# Namespace for Keycloak (deployed by the keycloak repository). Created here so it joins the
+# ambient mesh from the start: Kong's calls to Keycloak and Keycloak's pod-to-pod cache traffic
+# get mTLS through ztunnel, with no sidecar.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keycloak
+  labels:
+    istio.io/dataplane-mode: ambient
