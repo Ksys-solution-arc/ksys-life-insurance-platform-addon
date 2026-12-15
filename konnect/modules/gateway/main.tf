@@ -13,8 +13,9 @@
 #      (ksys-<env>/kong/cluster-cert, ksys-<env>/kong/konnect); External Secrets copies them
 #      into the cluster for the data plane pods
 #   3. configures the gateway: one Konnect service + route per KSYS service, health routes,
-#      the frontend route, and global plugins (Redis rate limiting on ElastiCache,
-#      correlation id, Prometheus)
+#      the frontend route, the Keycloak sign-in routes on auth.<domain>, the token check on
+#      /api/* (OpenID Connect plugin, when api_token_check is on), and global plugins (Redis
+#      rate limiting on ElastiCache, correlation id, Prometheus)
 
 terraform {
   required_version = ">= 1.17"
@@ -47,6 +48,12 @@ locals {
     claims       = { host = "claims-service", port = 8085, path = "/api/claims" }
     notification = { host = "notification-service", port = 8086, path = "/api/notifications" }
   }
+
+  # Keycloak (keycloak repository): sign-in pages on auth.<domain>; the realms whose tokens the
+  # APIs accept
+  auth_host = "auth.${var.domain_name}"
+  realms    = ["ksys-customers", "ksys-staff"]
+  issuers   = [for realm in local.realms : "https://${local.auth_host}/realms/${realm}"]
 
   # Endpoints come as https://<host>; the data plane wants host:443 and the bare host as SNI.
   cp_host        = trimprefix(konnect_gateway_control_plane.this.config.control_plane_endpoint, "https://")
@@ -237,7 +244,107 @@ resource "konnect_gateway_route" "frontend" {
 }
 
 # ---------------------------------------------------------------------------------------------
-# 3b. Global plugins
+# 3b. Keycloak sign-in on auth.<domain>
+#     CloudFront copies the visitor's host into X-Ksys-Viewer-Host (the ALB always gets
+#     origin.<domain>), so these routes match on that header. Only the two KSYS realms and
+#     Keycloak's page resources are public; the master realm and the admin console are not
+#     (everything else on auth.<domain> gets 404). Routes with a header match win over the
+#     frontend's "/" route.
+# ---------------------------------------------------------------------------------------------
+resource "konnect_gateway_service" "keycloak" {
+  control_plane_id = konnect_gateway_control_plane.this.id
+  name             = "keycloak"
+  protocol         = "http"
+  host             = "${var.keycloak_service_name}.${var.keycloak_namespace}.svc.cluster.local"
+  port             = var.keycloak_service_port
+  retries          = 2
+  connect_timeout  = 5000
+  read_timeout     = 30000
+  write_timeout    = 30000
+  tags             = ["ksys", var.environment, "keycloak"]
+}
+
+resource "konnect_gateway_route" "keycloak" {
+  control_plane_id = konnect_gateway_control_plane.this.id
+  name             = "keycloak"
+  paths            = concat([for realm in local.realms : "/realms/${realm}/"], ["/resources/"])
+  strip_path       = false
+  protocols        = ["http", "https"]
+  tags             = ["ksys", var.environment, "keycloak"]
+
+  headers = {
+    "x-ksys-viewer-host" = [local.auth_host]
+  }
+
+  service = {
+    id = konnect_gateway_service.keycloak.id
+  }
+}
+
+resource "konnect_gateway_route" "auth_other" {
+  control_plane_id = konnect_gateway_control_plane.this.id
+  name             = "auth-host-other"
+  paths            = ["/"]
+  strip_path       = false
+  protocols        = ["http", "https"]
+  tags             = ["ksys", var.environment, "keycloak"]
+
+  headers = {
+    "x-ksys-viewer-host" = [local.auth_host]
+  }
+
+  service = {
+    id = konnect_gateway_service.keycloak.id
+  }
+}
+
+resource "konnect_gateway_plugin_request_termination" "auth_other" {
+  control_plane_id = konnect_gateway_control_plane.this.id
+  enabled          = true
+  tags             = ["ksys", var.environment, "keycloak"]
+
+  config = {
+    status_code = 404
+    message     = "Not found"
+  }
+
+  route = {
+    id = konnect_gateway_route.auth_other.id
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# 3c. Token check on /api/* (OpenID Connect plugin, bearer tokens only)
+#     Accepts access tokens from either realm, signed by Keycloak (keys from each realm's JWKS),
+#     not expired, with audience ksys-api. Passes who called to the services as headers.
+#     The /api/<x>/health routes stay open (Kubernetes-style checks, no data).
+# ---------------------------------------------------------------------------------------------
+resource "konnect_gateway_plugin_openid_connect" "api" {
+  for_each = { for key, svc in local.services : key => svc if var.api_token_check }
+
+  control_plane_id = konnect_gateway_control_plane.this.id
+  enabled          = true
+  tags             = ["ksys", var.environment, "keycloak"]
+
+  config = {
+    issuer                  = local.issuers[0]
+    issuers_allowed         = local.issuers
+    extra_jwks_uris         = [for issuer in local.issuers : "${issuer}/protocol/openid-connect/certs"]
+    auth_methods            = ["bearer"]
+    bearer_token_param_type = ["header"]
+    audience_required       = ["ksys-api"]
+    upstream_headers_claims = ["sub", "email", "roles", "iss"]
+    upstream_headers_names  = ["X-Ksys-User-Id", "X-Ksys-User-Email", "X-Ksys-Roles", "X-Ksys-Issuer"]
+    display_errors          = false
+  }
+
+  route = {
+    id = konnect_gateway_route.api[each.key].id
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# 3d. Global plugins
 # ---------------------------------------------------------------------------------------------
 data "aws_elasticache_replication_group" "rate_limit" {
   replication_group_id = "${local.prefix}-valkey"
