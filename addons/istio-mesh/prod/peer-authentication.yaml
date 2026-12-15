@@ -2,6 +2,7 @@
 #
 # ksys: PERMISSIVE accepts both mTLS and plain traffic while everything is checked. Change to
 #       STRICT once all callers are in the mesh (Kong, Prometheus): then only mTLS is accepted.
+# keycloak: PERMISSIVE like ksys, for the same reason (STRICT once every caller is in the mesh).
 # kong: always PERMISSIVE. The ALB is outside the mesh and sends plain HTTP to Kong (8000) and its
 #       health check (8100); Kong's own calls to the KSYS services still go out over mTLS.
 apiVersion: security.istio.io/v1
@@ -18,6 +19,15 @@ kind: PeerAuthentication
 metadata:
   name: default
   namespace: kong
+spec:
+  mtls:
+    mode: PERMISSIVE
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: keycloak
 spec:
   mtls:
     mode: PERMISSIVE

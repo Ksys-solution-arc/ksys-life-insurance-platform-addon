@@ -1,0 +1,62 @@
+# Keycloak (prod): sign-in for both portals, from ksys-life-insurance-keycloak.
+# Own Argo CD project: that repository can deploy only into namespace keycloak (created and joined
+# to the Istio mesh by istio-mesh) and only the kinds listed below; no cluster-wide resources.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: keycloak
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  description: KSYS Life sign-in (ksys-life-insurance-keycloak)
+  sourceRepos:
+    - git@github.com:Ksys-solution-arc/ksys-life-insurance-keycloak.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: keycloak
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: batch
+      kind: Job
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: external-secrets.io
+      kind: ExternalSecret
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keycloak
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: keycloak
+  source:
+    repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-keycloak.git
+    targetRevision: main
+    path: environments/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: keycloak
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m
