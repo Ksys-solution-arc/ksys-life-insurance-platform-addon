@@ -5,3 +5,8 @@ podDisruptionBudget:
 
 autoscaling:
   enabled: false
+
+# Trust X-Forwarded-* only from inside the VPC (the ALB in front of Kong). Kong then passes on
+# that the visitor used HTTPS, so Keycloak builds secure cookies and accepts sign-ins.
+env:
+  trusted_ips: "10.10.0.0/16"
