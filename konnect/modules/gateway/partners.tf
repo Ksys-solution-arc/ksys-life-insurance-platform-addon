@@ -66,13 +66,35 @@ locals {
     local allowed = {
     ${local.partner_cert_lua}
     }
-    local sha = kong.request.get_header("x-ksys-client-cert-sha256")
-    if not sha or sha == "" then
+    -- CloudFront sends the SHA-256 fingerprint base64url-encoded; the list above is lower-case hex
+    local b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    local function fingerprint_hex(v)
+      local hex = string.gsub(v, ":", "")
+      if #hex == 64 and not string.find(hex, "[^%x]") then return string.lower(hex) end
+      v = string.gsub(v, "[+/=]", { ["+"] = "-", ["/"] = "_", ["="] = "" })
+      local bits, nbits, out = 0, 0, {}
+      for i = 1, #v do
+        local c = string.find(b64, string.sub(v, i, i), 1, true)
+        if not c then return nil end
+        bits = bits * 64 + (c - 1)
+        nbits = nbits + 6
+        if nbits >= 8 then
+          nbits = nbits - 8
+          local p = 2 ^ nbits
+          out[#out + 1] = string.format("%02x", math.floor(bits / p))
+          bits = bits % p
+        end
+      end
+      return table.concat(out)
+    end
+    local raw = kong.request.get_header("x-ksys-client-cert-sha256")
+    if not raw or raw == "" then
       return kong.response.exit(403, { message = "Client certificate required" })
     end
-    local partner = allowed[sha]
+    local sha = fingerprint_hex(raw)
+    local partner = sha and allowed[sha]
     if not partner then
-      kong.log.warn("partner certificate not allowed: ", sha)
+      kong.log.warn("partner certificate not allowed: ", raw, " (hex ", tostring(sha), ")")
       return kong.response.exit(403, { message = "Client certificate not allowed" })
     end
     kong.ctx.shared.ksys_cert_partner = partner
