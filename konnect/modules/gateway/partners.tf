@@ -223,6 +223,9 @@ resource "konnect_gateway_plugin_openid_connect" "partner" {
     upstream_headers_claims = ["azp", "iss"]
     upstream_headers_names  = ["X-Ksys-Partner-Client", "X-Ksys-Issuer"]
     display_errors          = false
+    ssl_verify              = true
+    redis                   = { ssl_verify = true }
+    cluster_cache_redis     = { ssl_verify = true }
   }
 
   route = {
