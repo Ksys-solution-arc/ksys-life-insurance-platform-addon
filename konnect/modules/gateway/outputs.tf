@@ -30,3 +30,13 @@ output "routes" {
     { "/" = "${var.frontend_service_name}.${var.app_namespace}:${var.frontend_service_port}" },
   )
 }
+
+output "partner_api" {
+  description = "Partner API address and where each partner's API key is stored (null without partners)"
+  value = local.partners_on ? {
+    url               = "https://${local.partner_host}/partner/v1/"
+    token_url         = "${local.partner_issuer}/protocol/openid-connect/token"
+    api_key_secrets   = { for name, secret in aws_secretsmanager_secret.partner_api_key : name => secret.name }
+    certificate_count = length(local.partner_by_cert)
+  } : null
+}
