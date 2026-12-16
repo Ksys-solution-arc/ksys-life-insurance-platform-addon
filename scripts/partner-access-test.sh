@@ -125,12 +125,14 @@ else
   echo "SKIP  9 Revoked certificate (set REVOKED_CERT and REVOKED_KEY)"
 fi
 
-# 10: rate limit: RATE_LIMIT + 10 requests in a row; some must get 429
-n=$((RATE_LIMIT + 10)); got429=0; first429=""
-for i in $(seq 1 "$n"); do
-  c="$(withcert -H "X-Api-Key: $API_KEY" "$BASE/policies")"
-  if [ "$c" = 429 ]; then got429=$((got429+1)); [ -z "$first429" ] && first429=$i; fi
-done
+# 10: rate limit: RATE_LIMIT + 10 requests in a row; some must get 429.
+# All over ONE connection (one curl with many URLs): a new mTLS handshake per request takes
+# about a second from far away, which spreads the requests over two one-minute windows.
+n=$((RATE_LIMIT + 10)); urls=()
+for i in $(seq 1 "$n"); do urls+=(-o /dev/null "$BASE/policies"); done
+codes="$(curl -s --max-time 120 -w '%{http_code}\n' --cert "$CERT" --key "$KEY" -H "X-Api-Key: $API_KEY" "${urls[@]}" 2>/dev/null)"
+got429="$(grep -c '^429$' <<<"$codes")"
+first429="$(grep -n '^429$' <<<"$codes" | head -1 | cut -d: -f1)"
 result "10 Rate limit: 429 after the limit ($n requests)" yes "$([ "$got429" -gt 0 ] && echo yes || echo no)"
 [ -n "$first429" ] && echo "      first 429 at request $first429 of $n ($got429 refused; limit $RATE_LIMIT per minute)"
 limit_header="$(curl -s -D - -o /dev/null --max-time 15 --cert "$CERT" --key "$KEY" -H "X-Api-Key: $API_KEY" "$BASE/policies" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ratelimit-limit-minute"{print $2}')"
