@@ -25,3 +25,8 @@ output "routes" {
   description = "Path -> upstream Kubernetes service"
   value       = module.gateway.routes
 }
+
+output "partner_api" {
+  description = "Partner API address, token URL and API key secrets (null without partners)"
+  value       = module.gateway.partner_api
+}

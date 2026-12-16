@@ -53,3 +53,13 @@ variable "rate_limit_per_minute" {
   description = "Requests per minute per client IP"
   type        = number
 }
+
+variable "partners" {
+  description = "Partner API partners: certificate fingerprints, rate limit, API key version (modules/gateway/variables.tf)"
+  type = map(object({
+    cert_sha256           = list(string)
+    rate_limit_per_minute = optional(number, 60)
+    api_key_version       = optional(number, 1)
+  }))
+  default = {}
+}

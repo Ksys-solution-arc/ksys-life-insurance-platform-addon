@@ -12,4 +12,5 @@ module "gateway" {
   api_token_check       = var.api_token_check
   rate_limit_per_second = var.rate_limit_per_second
   rate_limit_per_minute = var.rate_limit_per_minute
+  partners              = var.partners
 }

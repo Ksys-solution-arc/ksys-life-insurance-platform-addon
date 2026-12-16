@@ -17,3 +17,15 @@ api_token_check = false
 # Per client IP, shared across all data plane pods through ElastiCache
 rate_limit_per_second = 20
 rate_limit_per_minute = 600
+
+# Partner API on partners.<domain> (infrastructure repository: enable_partner_access = true).
+# One entry per partner; the name is also its Keycloak client ID (keycloak repository, realm
+# ksys-partners). Fingerprints come from scripts/partner-pki.sh in the infrastructure repository.
+# Rotation: add the new fingerprint next to the old one, then remove the old one.
+# Revocation: remove the fingerprint (403 from the next request after the apply).
+partners = {
+  acme-insurance = {
+    cert_sha256           = ["4a72705a196211d314337fd3c7683ff19f21ab07d630cbc3b5a9e4b7d174d210"]
+    rate_limit_per_minute = 30
+  }
+}

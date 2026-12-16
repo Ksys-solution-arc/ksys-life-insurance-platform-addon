@@ -16,6 +16,8 @@
 #      the frontend route, the Keycloak sign-in routes on auth.<domain>, the token check on
 #      /api/* (OpenID Connect plugin, when api_token_check is on), and global plugins (Redis
 #      rate limiting on ElastiCache, correlation id, Prometheus)
+#   4. the partner API on partners.<domain> (partners.tf: certificate, API key or OAuth2 token,
+#      per-partner rate limit), when var.partners is not empty
 
 terraform {
   required_version = ">= 1.17"
@@ -32,6 +34,10 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = ">= 6.75"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = ">= 3.7"
     }
   }
 }
@@ -267,7 +273,7 @@ resource "konnect_gateway_service" "keycloak" {
 resource "konnect_gateway_route" "keycloak" {
   control_plane_id = konnect_gateway_control_plane.this.id
   name             = "keycloak"
-  paths            = concat([for realm in local.realms : "/realms/${realm}/"], ["/resources/"])
+  paths            = concat([for realm in concat(local.realms, [local.partner_realm]) : "/realms/${realm}/"], ["/resources/"])
   strip_path       = false
   protocols        = ["http", "https"]
   tags             = ["ksys", var.environment, "keycloak"]
@@ -350,6 +356,20 @@ data "aws_elasticache_replication_group" "rate_limit" {
   replication_group_id = "${local.prefix}-valkey"
 }
 
+# Valkey connection for every rate-limiting plugin (this global one and the partners' own)
+locals {
+  rate_limit_redis = {
+    host        = data.aws_elasticache_replication_group.rate_limit.primary_endpoint_address
+    port        = "6379"
+    password    = "{vault://env/ksys-redis-password}"
+    ssl         = true
+    ssl_verify  = true
+    server_name = data.aws_elasticache_replication_group.rate_limit.primary_endpoint_address
+    timeout     = 2000
+    database    = 0
+  }
+}
+
 # Shared counters across all data plane pods. Hybrid mode has no database, so the "cluster"
 # policy is not available; "redis" uses the ElastiCache Valkey created by the infrastructure
 # repository. The password is never stored in Konnect: the data planes resolve the vault
@@ -371,16 +391,7 @@ resource "konnect_gateway_plugin_rate_limiting" "global" {
     error_code          = 429
     error_message       = "Too many requests, please slow down"
 
-    redis = {
-      host        = data.aws_elasticache_replication_group.rate_limit.primary_endpoint_address
-      port        = "6379"
-      password    = "{vault://env/ksys-redis-password}"
-      ssl         = true
-      ssl_verify  = true
-      server_name = data.aws_elasticache_replication_group.rate_limit.primary_endpoint_address
-      timeout     = 2000
-      database    = 0
-    }
+    redis = local.rate_limit_redis
   }
 }
 
