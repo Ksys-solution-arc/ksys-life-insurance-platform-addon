@@ -24,8 +24,8 @@ rate_limit_per_minute = 600
 # Rotation: add the new fingerprint next to the old one, then remove the old one.
 # Revocation: remove the fingerprint (403 from the next request after the apply).
 partners = {
-  # acme-insurance = {
-  #   cert_sha256           = ["<64 hex characters>"]
-  #   rate_limit_per_minute = 30
-  # }
+  acme-insurance = {
+    cert_sha256           = [""]
+    rate_limit_per_minute = 30
+  }
 }
