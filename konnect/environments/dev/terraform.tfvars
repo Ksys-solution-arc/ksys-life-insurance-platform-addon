@@ -29,12 +29,12 @@ partners = {
   acme-insurance = {
     cert_sha256           = ["4a72705a196211d314337fd3c7683ff19f21ab07d630cbc3b5a9e4b7d174d210", "fe1109d5b7bfb121518b9985aaf63471a65bff1b21c77b1e9de3df852490f86f"]
     rate_limit_per_minute = 30
-    allowed_cidrs         = ["106.196.16.109/32"]
+    allowed_cidrs         = []
   }
   beta-assurance = {
     cert_sha256           = ["6a8647f475d93bb9c8eadee47fc75277253b42261842bed8787aae8cb69c106e"]
     rate_limit_per_minute = 10
-    allowed_cidrs         = ["106.196.16.109/32"]
+    allowed_cidrs         = []
   }
 }
 
