@@ -27,7 +27,7 @@ rate_limit_per_minute = 600
 # own public IP there (curl -s https://checkip.amazonaws.com), e.g. ["106.196.22.185/32"].
 partners = {
   acme-insurance = {
-    cert_sha256           = ["4a72705a196211d314337fd3c7683ff19f21ab07d630cbc3b5a9e4b7d174d210"]
+    cert_sha256           = ["4a72705a196211d314337fd3c7683ff19f21ab07d630cbc3b5a9e4b7d174d210", "fe1109d5b7bfb121518b9985aaf63471a65bff1b21c77b1e9de3df852490f86f"]
     rate_limit_per_minute = 30
     allowed_cidrs         = ["106.196.16.109/32"]
   }
