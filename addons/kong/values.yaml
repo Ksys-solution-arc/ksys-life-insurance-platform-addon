@@ -77,6 +77,10 @@ env:
         key: cluster_telemetry_server_name
   proxy_access_log: /dev/stdout
   proxy_error_log: /dev/stderr
+  # Accept custom plugins streamed from Konnect (konnect/modules/gateway/plugins). Must be live
+  # before Konnect sends one: a data plane without it rejects the whole configuration.
+  # untrusted_lua stays at Kong's default (strict): the plugins use no require().
+  custom_plugin_streaming_enabled: "on"
 
 # Read by the rate-limiting plugin as {vault://env/ksys-redis-password}; the password never
 # leaves the cluster or reaches Konnect.
