@@ -29,7 +29,7 @@ partners = {
   acme-insurance = {
     cert_sha256           = ["4a72705a196211d314337fd3c7683ff19f21ab07d630cbc3b5a9e4b7d174d210"]
     rate_limit_per_minute = 30
-    allowed_cidrs         = []
+    allowed_cidrs         = ["106.196.16.109/32"]
   }
 }
 
