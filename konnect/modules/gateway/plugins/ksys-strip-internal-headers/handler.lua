@@ -1,17 +1,18 @@
 -- ksys-strip-internal-headers
 -- Our services will trust headers such as X-Ksys-Partner, which only Kong may set. A caller could
 -- send them itself (for example X-Ksys-Partner: acme-insurance to the customer portal API), so
--- this plugin removes every X-Ksys-* header from the request that goes to the service, except the
--- ones our CloudFront functions set. It also removes the X-Origin-Verify secret, which only the
--- ALB needs.
+-- this plugin removes every X-Ksys-* header from the request, except the ones listed in "keep".
+-- It also removes the X-Origin-Verify secret, which only the ALB needs.
 --
--- Only the copy sent to the service changes. Kong's own checks (route matching, the partner
--- certificate check, rate limiting) still read the original request. Kong plugins that run later
--- (the partner match post-function) set X-Ksys-Partner again, so the service only ever sees
--- Kong's value.
+-- It runs LATE in the access phase (priority -999), after every Kong check that reads these
+-- headers: the partner certificate check (pre-function) reads X-Ksys-Client-Cert-Sha256, the
+-- partner IP plugin reads X-Ksys-Client-Ip, the expiry plugin saves X-Ksys-Client-Cert-Validity.
+-- Removing a header also hides it from later plugins (clear_header changes the request itself),
+-- so running first would break those checks. It still runs before the partner match
+-- post-function (-1000), which then sets X-Ksys-Partner: the service only ever sees Kong's value.
 
 local Plugin = {
-  PRIORITY = 1000001, -- first in the access phase, before every other plugin
+  PRIORITY = -999, -- last but one in the access phase: after all checks, before the partner match
   VERSION = "1.0.0",
 }
 

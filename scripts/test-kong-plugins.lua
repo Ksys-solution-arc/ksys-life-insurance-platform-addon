@@ -44,7 +44,14 @@ local function fake_kong(req)
     },
     service = {
       request = {
-        clear_header = function(n) st.upstream_cleared[#st.upstream_cleared + 1] = n end,
+        -- Like Kong: clearing a header changes the request itself, so later plugins no longer see it
+        clear_header = function(n)
+          st.upstream_cleared[#st.upstream_cleared + 1] = n
+          headers[string.lower(n)] = nil
+          for k, _ in pairs(req.headers or {}) do
+            if string.lower(k) == string.lower(n) then req.headers[k] = nil end
+          end
+        end,
         set_header = function(n, v) st.upstream_set[n] = v end,
       },
       response = {
@@ -239,9 +246,13 @@ end
 do
   -- 2025-12-16T10:13:20Z = 1765880000 (fake "now")
   local function call(validity, warn)
+    local ctx = { ksys_cert_partner = "acme-insurance", ksys_cert_sha256 = "4a72" }
+    -- access saves the header (before the strip plugin removes it), header_filter uses it
+    run("ksys-cert-expiry", "access", {
+      headers = { ["x-ksys-client-cert-validity"] = validity }, ctx = ctx,
+    }, warn and { warn_days = warn } or nil)
     return run("ksys-cert-expiry", "header_filter", {
-      headers = { ["x-ksys-client-cert-validity"] = validity }, start_ms = 1765880000000,
-      ctx = { ksys_cert_partner = "acme-insurance", ksys_cert_sha256 = "4a72" },
+      headers = {}, start_ms = 1765880000000, ctx = ctx,
     }, warn and { warn_days = warn } or nil)
   end
   local st = call("NotBefore=2025-01-01T00:00:00Z;NotAfter=2026-01-10T10:13:20Z")
@@ -273,6 +284,44 @@ do
     load_in_sandbox(code, "partner_cert_check", sandbox(kong2))
     check("cert check: unknown certificate -> 403, fingerprint saved for the audit",
       st2.exit and st2.exit.status == 403 and kong2.ctx.shared.ksys_cert_sha256 == string.rep("ab", 32))
+  end
+end
+
+-- Kong's real order on a partner request (higher PRIORITY runs first in the access phase) ------
+do
+  local code = CERT_CHECK_LUA
+  if code then
+    local headers = {
+      ["x-ksys-client-cert-sha256"] = "SnJwWhliEdMUM3_Tx2g_8Z8hqwfWMMvDtankt9F00hA=",
+      ["x-ksys-client-cert-validity"] = "NotBefore=2025-01-01T00:00:00Z;NotAfter=2026-01-10T10:13:20Z",
+      ["x-ksys-client-ip"] = "203.0.113.10", ["X-Ksys-Partner"] = "fake",
+    }
+    local kong, st = fake_kong({ headers = headers, start_ms = 1765880000000 })
+    local function handler(name)
+      return load_in_sandbox(read_file(PLUGINS .. "/" .. name .. "/handler.lua"), name, sandbox(kong))
+    end
+    local strip, ip, expiry = handler("ksys-strip-internal-headers"), handler("ksys-partner-ip"), handler("ksys-cert-expiry")
+    local steps = {
+      { p = 1000000, f = function() load_in_sandbox(code, "partner_cert_check", sandbox(kong)) end },
+      { p = ip.PRIORITY, f = function() ip:access({ partners = { ["acme-insurance"] = { "203.0.113.0/24" } } }) end },
+      { p = expiry.PRIORITY, f = function() expiry:access({}) end },
+      { p = strip.PRIORITY, f = function() strip:access({ prefixes = { "x-ksys-" }, keep = { "x-ksys-client-ip" }, also_remove = { "x-origin-verify" } }) end },
+      { p = -1000, f = function() kong.service.request.set_header("X-Ksys-Partner", kong.ctx.shared.ksys_cert_partner) end },
+    }
+    table.sort(steps, function(a, b) return a.p > b.p end)
+    for _, s in ipairs(steps) do
+      if st.exit then break end
+      s.f()
+    end
+    check("order: strip runs after the certificate check (partner found, no 403)",
+      st.exit == nil and kong.ctx.shared.ksys_cert_partner == "acme-insurance", st.exit and st.exit.body.message)
+    check("order: strip runs after the IP check and before the partner match",
+      strip.PRIORITY < ip.PRIORITY and strip.PRIORITY < 1000000 and strip.PRIORITY > -1000)
+    check("order: fingerprint and fake partner header removed before the service",
+      kong.request.get_header("x-ksys-client-cert-sha256") == nil and st.upstream_set["X-Ksys-Partner"] == "acme-insurance")
+    expiry:header_filter({ warn_days = 30 })
+    check("order: expiry warning still works after the strip (saved in access)",
+      st.response_headers["X-Ksys-Cert-Expires-In-Days"] == "25", st.response_headers["X-Ksys-Cert-Expires-In-Days"])
   end
 end
 
