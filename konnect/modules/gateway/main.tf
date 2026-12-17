@@ -18,6 +18,9 @@
 #      rate limiting on ElastiCache, correlation id, Prometheus)
 #   4. the partner API on partners.<domain> (partners.tf: certificate, API key or OAuth2 token,
 #      per-partner rate limit), when var.partners is not empty
+#   5. KSYS custom Lua plugins (plugins.tf, code in plugins/): internal header removal on every
+#      route; partner IP allow-list, certificate expiry warning, personal data masking and audit
+#      log on the partner API
 
 terraform {
   required_version = ">= 1.17"

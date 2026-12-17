@@ -79,13 +79,21 @@ variable "partners" {
                             prints them). Two during a rotation; remove one to revoke it.
       rate_limit_per_minute requests per minute for this partner
       api_key_version       raise by 1 to issue a new API key (the old one stops working)
+      allowed_cidrs         IP ranges the partner may call from (plugin ksys-partner-ip);
+                            empty = any IP
   EOT
   type = map(object({
     cert_sha256           = list(string)
     rate_limit_per_minute = optional(number, 60)
     api_key_version       = optional(number, 1)
+    allowed_cidrs         = optional(list(string), [])
   }))
   default = {}
+
+  validation {
+    condition     = alltrue(flatten([for partner in var.partners : [for c in partner.allowed_cidrs : can(cidrhost(c, 0))]]))
+    error_message = "allowed_cidrs: each entry must be a CIDR range, for example 203.0.113.0/24 (one address: 203.0.113.7/32)."
+  }
 
   validation {
     condition = alltrue([
@@ -98,4 +106,21 @@ variable "partners" {
     condition     = length(flatten([for partner in var.partners : partner.cert_sha256])) == length(distinct(flatten([for partner in var.partners : partner.cert_sha256])))
     error_message = "A certificate fingerprint can belong to one partner only."
   }
+}
+
+variable "partner_mask_fields" {
+  description = "Partner API responses: JSON field => characters left visible at the end (0 = hide all), plugin ksys-pii-mask. Empty = no masking."
+  type        = map(number)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for keep in values(var.partner_mask_fields) : keep >= 0 && keep <= 8 && floor(keep) == keep])
+    error_message = "partner_mask_fields: each value is a whole number from 0 to 8."
+  }
+}
+
+variable "partner_cert_warn_days" {
+  description = "Partner API: add X-Ksys-Cert-Expires-In-Days once the partner's certificate has this many days or fewer left (plugin ksys-cert-expiry)"
+  type        = number
+  default     = 30
 }
