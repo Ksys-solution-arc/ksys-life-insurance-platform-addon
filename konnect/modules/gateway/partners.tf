@@ -92,6 +92,8 @@ locals {
       return kong.response.exit(403, { message = "Client certificate required" })
     end
     local sha = fingerprint_hex(raw)
+    -- Saved for the partner audit log and the expiry warning (custom plugins)
+    kong.ctx.shared.ksys_cert_sha256 = sha
     local partner = sha and allowed[sha]
     if not partner then
       kong.log.warn("partner certificate not allowed: ", raw, " (hex ", tostring(sha), ")")
