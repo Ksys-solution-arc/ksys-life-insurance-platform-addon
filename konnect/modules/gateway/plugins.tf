@@ -9,8 +9,8 @@
 #   - test before every change: python3 scripts/test-kong-plugins.py
 #
 #   plugin                        where                  phase          what it does
-#   ksys-strip-internal-headers   every route (global)   access         removes X-Ksys-* and
-#                                                                       X-Origin-Verify sent to services
+#   ksys-strip-internal-headers   every route (global)   access (late)  removes X-Ksys-* and
+#                                                                       X-Origin-Verify after all checks
 #   ksys-partner-ip               partner APIs           access         partner IP not in its
 #                                                                       allowed_cidrs -> 403
 #   ksys-cert-expiry              partner APIs           header_filter  X-Ksys-Cert-Expires-In-Days
