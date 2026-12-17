@@ -31,6 +31,11 @@ partners = {
     rate_limit_per_minute = 30
     allowed_cidrs         = ["106.196.16.109/32"]
   }
+  beta-assurance = {
+    cert_sha256           = ["6a8647f475d93bb9c8eadee47fc75277253b42261842bed8787aae8cb69c106e"]
+    rate_limit_per_minute = 10
+    allowed_cidrs         = ["106.196.16.109/32"]
+  }
 }
 
 # Partner API responses: JSON field => characters left visible at the end, 0 = hide all
