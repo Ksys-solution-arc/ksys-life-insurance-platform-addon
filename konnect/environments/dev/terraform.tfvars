@@ -32,7 +32,7 @@ partners = {
     allowed_cidrs         = []
   }
   beta-assurance = {
-    cert_sha256           = ["6a8647f475d93bb9c8eadee47fc75277253b42261842bed8787aae8cb69c106e"]
+    cert_sha256           = ["cf4ef85f921217c75d110a0744c901200ce19cf7f0fa6f6f30e200a050e660d6"]
     rate_limit_per_minute = 10
     allowed_cidrs         = []
   }
