@@ -1,0 +1,29 @@
+# Dashboards and alert rules as code (prod). Settings live in addons/observability/monitoring/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability-monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  source:
+    repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+    targetRevision: main
+    path: addons/observability/monitoring
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

@@ -1,0 +1,103 @@
+# OpenTelemetry Collector (chart open-telemetry/opentelemetry-collector).
+# One place that receives traces (OTLP) from Kong, Keycloak and the KSYS services, adds Kubernetes
+# details (pod, namespace), removes credentials, batches them and sends them to AWS X-Ray.
+# Metrics keep their own path (Prometheus scrapes Kong); this Collector only handles traces.
+#
+# Address for senders: http://otel-collector.observability.svc.cluster.local:4318 (OTLP/HTTP)
+#                      otel-collector.observability.svc.cluster.local:4317      (OTLP/gRPC)
+# Short names: Deployment otel-collector, Service otel-collector, ServiceAccount otel-collector
+fullnameOverride: otel-collector
+
+mode: deployment
+
+# The contrib build: the only official build with the AWS X-Ray exporter (the k8s build has none)
+image:
+  repository: otel/opentelemetry-collector-contrib
+command:
+  name: otelcol-contrib
+
+# AWS access by EKS Pod Identity: the infrastructure repository links role
+# <prefix>-otel-collector (X-Ray write only) to observability/otel-collector. No keys anywhere.
+serviceAccount:
+  create: true
+  name: otel-collector
+
+# Adds k8s.pod.name, k8s.namespace.name, ... to every span (the chart adds the RBAC it needs)
+presets:
+  kubernetesAttributes:
+    enabled: true
+
+# Only OTLP is used: close the Jaeger and Zipkin ports the chart opens by default
+ports:
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  # The Collector's own metrics, scraped by Prometheus (ServiceMonitor below)
+  metrics:
+    enabled: true
+
+config:
+  receivers:
+    # Removed (chart README pattern): only OTLP is accepted. The Collector's own metrics are still
+    # served on port 8888 for the ServiceMonitor; the prometheus receiver only re-reads them.
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    otlp:
+      protocols:
+        grpc:
+          endpoint: ${env:MY_POD_IP}:4317
+        http:
+          endpoint: ${env:MY_POD_IP}:4318
+  processors:
+    memory_limiter:
+      check_interval: 5s
+      limit_percentage: 80
+      spike_limit_percentage: 25
+    batch:
+      send_batch_size: 50 # X-Ray takes at most 50 segments per PutTraceSegments call
+      timeout: 5s
+    # Never store credentials, even if a sender puts them on a span by mistake
+    attributes/strip-secrets:
+      actions:
+        - key: http.request.header.x-api-key
+          action: delete
+        - key: http.request.header.authorization
+          action: delete
+        - key: http.request.header.x-origin-verify
+          action: delete
+  exporters:
+    # Region per environment in values-<env>.yaml. Credentials: Pod Identity (see serviceAccount).
+    awsxray:
+      # Kong and the SDKs make W3C trace IDs; X-Ray accepts them
+      indexed_attributes:
+        - http.route
+        - http.response.status_code
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, attributes/strip-secrets, batch]
+        exporters: [awsxray]
+      # The chart's default logs and metrics pipelines (debug exporter) are not used
+      logs: null
+      metrics: null
+
+serviceMonitor:
+  enabled: true
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi

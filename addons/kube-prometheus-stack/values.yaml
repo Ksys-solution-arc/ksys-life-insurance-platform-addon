@@ -4,6 +4,9 @@ prometheus:
   prometheusSpec:
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
+    # Also load PrometheusRules from other releases (addons/observability/monitoring), not only
+    # the ones labelled release=kube-prometheus-stack
+    ruleSelectorNilUsesHelmValues: false
     storageSpec:
       volumeClaimTemplate:
         spec:
@@ -27,3 +30,21 @@ grafana:
     enabled: true
     storageClassName: gp3
     size: 10Gi
+  # Dashboards come from Git (ConfigMaps labelled grafana_dashboard=1, any namespace); UI edits
+  # are not saved back. Data sources come from here, never the UI.
+  #
+  # AWS access by EKS Pod Identity: the infrastructure repository links role <prefix>-grafana
+  # (X-Ray read only) to monitoring/grafana. A fixed name, so the link doesn't depend on the chart.
+  serviceAccount:
+    name: grafana
+  # Traces live in AWS X-Ray (addons/observability); this plugin lets Grafana read them
+  plugins:
+    - grafana-x-ray-datasource
+  additionalDataSources:
+    - name: X-Ray
+      uid: xray
+      type: grafana-x-ray-datasource
+      editable: false
+      jsonData:
+        authType: default # AWS SDK default chain = the Pod Identity role
+        defaultRegion: us-east-1

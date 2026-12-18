@@ -1,0 +1,9 @@
+replicaCount: 1
+
+podDisruptionBudget:
+  enabled: false
+
+config:
+  exporters:
+    awsxray:
+      region: us-east-1
