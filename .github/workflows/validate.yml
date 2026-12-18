@@ -58,5 +58,6 @@ jobs:
           kubeconform -strict -summary -kubernetes-version "$K8S_VERSION" \
             -schema-location default -schema-location "$CRD_SCHEMAS" \
             -skip Kustomization,CustomResourceDefinition \
-            rendered addons/storage addons/secret-store addons/kong/secrets addons/kong/alb addons/istio-mesh clusters \
+            rendered addons/storage addons/secret-store addons/kong/secrets addons/kong/alb addons/istio-mesh \
+            addons/observability/monitoring clusters \
             bootstrap/argocd/project.yaml bootstrap/argocd/root-dev.yaml bootstrap/argocd/root-prod.yaml

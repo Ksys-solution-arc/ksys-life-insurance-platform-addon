@@ -1,0 +1,41 @@
+# OpenTelemetry Collector, receives traces and sends them to AWS X-Ray (prod). Settings live in addons/observability/opentelemetry-collector/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: otel-collector
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+      chart: opentelemetry-collector
+      targetRevision: 0.185.0
+      helm:
+        releaseName: otel-collector
+        valueFiles:
+          - $values/addons/observability/opentelemetry-collector/values.yaml
+          - $values/addons/observability/opentelemetry-collector/values-prod.yaml
+    - repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    managedNamespaceMetadata:
+      labels:
+        istio.io/dataplane-mode: "ambient"
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

@@ -1,0 +1,39 @@
+# Alert rules for the tracing path itself: a broken Collector loses traces silently.
+# X-Ray is an AWS service; its own health is AWS's job. What we watch is our side: the Collector
+# running and its calls to X-Ray succeeding (IAM, region, throttling).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: observability
+spec:
+  groups:
+    - name: observability
+      rules:
+        - alert: OtelCollectorDown
+          expr: kube_deployment_status_replicas_available{namespace="observability", deployment="otel-collector"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: No OpenTelemetry Collector pod is available; traces are being dropped
+            description: Kong and the services keep working; only traces are lost. Check kubectl -n observability get pods.
+
+        - alert: OtelCollectorXRayExportFailing
+          expr: sum(rate(otelcol_exporter_send_failed_spans_total{exporter="awsxray"}[5m])) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: The Collector cannot send spans to AWS X-Ray
+            description: >-
+              Usually IAM (Pod Identity role not linked, or no xray:PutTraceSegments), a wrong region,
+              or throttling. Check kubectl -n observability logs deploy/otel-collector | grep -i xray.
+
+        - alert: OtelCollectorRefusingSpans
+          expr: sum(rate(otelcol_receiver_refused_spans_total[5m])) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: The Collector is refusing spans (usually memory limit reached)
+            description: Raise the Collector's memory limit or replicaCount, or lower tracing_sampling_rate.

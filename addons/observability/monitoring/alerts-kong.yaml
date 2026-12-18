@@ -1,0 +1,67 @@
+# Alert rules for the Kong data plane and the partner API. Loaded by Prometheus (kube-prometheus-
+# stack, ruleSelectorNilUsesHelmValues: false) and sent to Alertmanager.
+# Metric names: Kong's prometheus plugin (global, konnect/). Check a name before changing a rule:
+#   kubectl -n kong port-forward deploy/kong 8100  ->  curl -s localhost:8100/metrics | grep kong_http
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kong
+spec:
+  groups:
+    - name: kong
+      rules:
+        - alert: KongNoPodsAvailable
+          expr: kube_deployment_status_replicas_available{namespace="kong", deployment="kong"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: No Kong pod is available; all API traffic is failing
+            description: Check kubectl -n kong get pods and the Konnect Data plane nodes page.
+
+        - alert: KongHigh5xxRate
+          expr: |
+            sum(rate(kong_http_requests_total{code=~"5.."}[5m]))
+              / sum(rate(kong_http_requests_total[5m])) > 0.02
+            and sum(rate(kong_http_requests_total[5m])) > 0.1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: More than 2% of Kong responses are 5xx
+            description: Usually a service behind Kong is down or slow. Group by route in the Kong partners dashboard.
+
+        - alert: KongHighLatencyP95
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(kong_request_latency_ms_bucket[5m]))) > 2000
+            and sum(rate(kong_http_requests_total[5m])) > 0.1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Kong p95 latency above 2 s
+            description: Compare kong_kong_latency_ms (Kong itself) with kong_upstream_latency_ms (the service).
+
+    - name: kong-partners
+      rules:
+        - alert: PartnerRefusedCallsSpike
+          expr: |
+            sum by (route) (rate(kong_http_requests_total{route=~"partner-.*", code=~"401|403"}[5m])) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Many refused partner calls on {{ $labels.route }}"
+            description: >-
+              Revoked or expired certificate, wrong key or token, or an attack. Read the audit lines:
+              kubectl -n kong logs deploy/kong -c proxy --since=15m | grep ksys_audit | grep '"status":40'
+
+        - alert: PartnerRateLimited
+          expr: |
+            sum by (consumer) (rate(kong_http_requests_total{route=~"partner-.*", code="429"}[5m])) > 0.1
+          for: 15m
+          labels:
+            severity: info
+          annotations:
+            summary: "Partner {{ $labels.consumer }} is hitting its rate limit"
+            description: Talk to the partner before raising rate_limit_per_minute in terraform.tfvars.

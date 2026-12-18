@@ -81,6 +81,11 @@ env:
   # before Konnect sends one: a data plane without it rejects the whole configuration.
   # untrusted_lua stays at Kong's default (strict): the plugins use no require().
   custom_plugin_streaming_enabled: "on"
+  # OpenTelemetry tracing (addons/observability). Kong only creates spans when this is on; the
+  # opentelemetry plugin in konnect/ sends them to the Collector. Must be live on every pod before
+  # that plugin is applied. The plugin's own sampling_rate overrides tracing_sampling_rate.
+  tracing_instrumentations: all
+  tracing_sampling_rate: "0.1"
 
 # Read by the rate-limiting plugin as {vault://env/ksys-redis-password}; the password never
 # leaves the cluster or reaches Konnect.
