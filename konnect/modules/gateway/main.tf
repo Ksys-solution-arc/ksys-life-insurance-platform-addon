@@ -423,6 +423,34 @@ resource "konnect_gateway_plugin_prometheus" "global" {
     latency_metrics         = true
     bandwidth_metrics       = true
     upstream_health_metrics = true
-    per_consumer            = false
+    # Partner name (Kong consumer) on request metrics, for the partner dashboard and alerts
+    # (addons/observability/monitoring). Only partners are consumers, so the extra label stays small.
+    per_consumer = true
+  }
+}
+
+# OpenTelemetry traces: one span tree per request, sent to the Collector in the cluster
+# (addons/observability). The data planes must already run with tracing_instrumentations = all
+# (addons/kong/values.yaml); without it Kong makes no spans and this plugin sends nothing.
+resource "konnect_gateway_plugin_opentelemetry" "global" {
+  control_plane_id = konnect_gateway_control_plane.this.id
+  enabled          = true
+  tags             = ["ksys", var.environment]
+
+  config = {
+    traces_endpoint = "http://otel-collector.observability.svc.cluster.local:4318/v1/traces"
+    sampling_rate   = var.tracing_sampling_rate
+    resource_attributes = {
+      "service.name"           = "kong"
+      "deployment.environment" = var.environment
+    }
+    # W3C traceparent to the services, so one partner call is one trace. No "extract": a caller's
+    # own trace headers are ignored, so outsiders can't join our traces or force sampling.
+    propagation = {
+      default_format = "w3c"
+      inject         = ["preserve"]
+    }
+    # Trace ID in the response, so a partner can quote it in a support ticket
+    http_response_header_for_traceid = "X-Ksys-Trace-Id"
   }
 }

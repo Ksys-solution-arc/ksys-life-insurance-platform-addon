@@ -124,3 +124,14 @@ variable "partner_cert_warn_days" {
   type        = number
   default     = 30
 }
+
+variable "tracing_sampling_rate" {
+  description = "Share of requests Kong traces and sends to the OpenTelemetry Collector (0 to 1). Raise for a short while to debug."
+  type        = number
+  default     = 0.1
+
+  validation {
+    condition     = var.tracing_sampling_rate >= 0 && var.tracing_sampling_rate <= 1
+    error_message = "tracing_sampling_rate must be between 0 and 1."
+  }
+}
