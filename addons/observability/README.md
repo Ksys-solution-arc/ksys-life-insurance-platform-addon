@@ -15,15 +15,17 @@ KSYS services (OpenTelemetry SDK)      ─┘          observability        │
 | Folder | What | Argo CD app (clusters/<env>/) | Chart |
 | --- | --- | --- | --- |
 | `opentelemetry-collector/` | Receives OTLP, adds pod details, removes credentials, batches, sends to X-Ray | `6-observability-otel-collector.yaml` | open-telemetry/opentelemetry-collector 0.185.0 (contrib image) |
-| `monitoring/` | Kong partners dashboard, alert rules (Kong, partners, tracing path) | `6-observability-monitoring.yaml` | none (Kustomize) |
+| `fluent-bit/` | Every container's log, secrets and e-mail masked, to CloudWatch Logs `/ksys/<env>/application` | `6-observability-fluent-bit.yaml` | fluent/fluent-bit 0.59.1 |
+| `monitoring/` | Kong partners and AWS resources dashboards, alert rules (Kong, partners, tracing and logging paths) | `6-observability-monitoring.yaml` | none (Kustomize) |
 
 AWS access, no keys: EKS Pod Identity roles made in the infrastructure repository
-(`modules/iam`, sections 13 and 14):
+(`modules/iam`, sections 13 to 15):
 
 | Role | Linked to (namespace/service account) | Allows |
 | --- | --- | --- |
 | `<prefix>-otel-collector` | `observability/otel-collector` | Write traces to X-Ray |
-| `<prefix>-grafana` | `monitoring/grafana` | Read traces from X-Ray |
+| `<prefix>-grafana` | `monitoring/grafana` | Read X-Ray traces, CloudWatch metrics, and only the log groups listed in `grafana_log_group_names` |
+| `<prefix>-fluent-bit` | `observability/fluent-bit` | Add log streams and events to `/ksys/<env>/application` only |
 
 Related settings outside this folder:
 
@@ -32,7 +34,7 @@ Related settings outside this folder:
 | `addons/kube-prometheus-stack/values.yaml` | Grafana X-Ray plugin and data source; service account `grafana`; `ruleSelectorNilUsesHelmValues: false` |
 | `addons/kong/values.yaml` | `tracing_instrumentations: all`, `tracing_sampling_rate` |
 | `konnect/modules/gateway/main.tf` | `konnect_gateway_plugin_opentelemetry.global`; prometheus `per_consumer = true` |
-| `bootstrap/argocd/project.yaml` | The OpenTelemetry chart repository allowed in project `platform` |
+| `bootstrap/argocd/project.yaml` | The OpenTelemetry and Fluent Bit chart repositories allowed in project `platform` |
 
 Send traces to:
 

@@ -1,0 +1,12 @@
+env:
+  - name: AWS_REGION
+    value: us-east-1
+  - name: LOG_GROUP_NAME
+    value: /ksys/prod/application
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

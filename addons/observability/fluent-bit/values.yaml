@@ -1,0 +1,156 @@
+# Fluent Bit: reads every container's log on each node and sends it to CloudWatch Logs,
+# log group /ksys/<env>/application (created by Terraform with retention and KMS).
+# Grafana reads that group through its CloudWatch data source (Logs mode).
+#
+# AWS access by EKS Pod Identity: the infrastructure repository links role <prefix>-fluent-bit
+# to observability/fluent-bit. It may only add log streams and events to that one group.
+#
+# Before anything leaves the cluster, scripts/mask.lua hides secrets (API keys, passwords,
+# tokens, Authorization headers) and e-mail addresses. Services must still not log personal
+# data on purpose: the mask is a safety net, not a licence.
+#
+# Per environment: values-dev.yaml, values-prod.yaml (log group name, region).
+fullnameOverride: fluent-bit
+
+serviceAccount:
+  create: true
+  name: fluent-bit # fixed: the Pod Identity link in the infrastructure repo uses this name
+
+# One pod per node, on every node (including tainted ones), so no node's logs are missed
+kind: DaemonSet
+tolerations:
+  - operator: Exists
+priorityClassName: system-node-critical
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# Fluent Bit's own metrics for Prometheus (alerts in addons/observability/monitoring)
+serviceMonitor:
+  enabled: true
+
+logLevel: info
+
+luaScripts:
+  mask.lua: |
+    -- Masks secrets and personal data in every log record before it leaves the cluster.
+    -- Fluent Bit calls mask() once per record (filter "lua", call mask).
+    -- Return code 2 = record changed, keep the original timestamp.
+
+    -- Field names whose whole value is hidden, lower case (the check lower-cases the name)
+    local secret_keys = {
+      ["authorization"] = true, ["x-api-key"] = true, ["apikey"] = true, ["api_key"] = true,
+      ["password"] = true, ["passwd"] = true, ["client_secret"] = true, ["secret"] = true,
+      ["token"] = true, ["access_token"] = true, ["refresh_token"] = true, ["x-origin-verify"] = true,
+      ["cookie"] = true, ["set-cookie"] = true,
+    }
+
+    -- The same names written inside a text line: "name":"value", name=value or name: value
+    local inline_keys = {
+      "authorization", "Authorization", "x%-api%-key", "X%-Api%-Key", "apikey", "api_key",
+      "password", "Password", "client_secret", "access_token", "refresh_token", "x%-origin%-verify",
+    }
+
+    local function mask_text(s)
+      -- JSON Web Tokens and Bearer tokens
+      s = s:gsub("([Bb]earer%s+)[%w%-%._~%+/]+=*", "%1***")
+      s = s:gsub("eyJ[%w%-_]+%.[%w%-_]+%.[%w%-_]+", "***jwt***")
+      -- "name":"value" and name=value / name: value
+      for _, k in ipairs(inline_keys) do
+        s = s:gsub('("' .. k .. '"%s*:%s*")[^"]*"', '%1***"')
+        s = s:gsub("(" .. k .. "%s*[=:]%s*)[^%s,;&\"]+", "%1***")
+      end
+      -- E-mail addresses
+      s = s:gsub("[%w%._%%+%-]+@[%w%-]+%.[%w%.%-]+", "***@***")
+      return s
+    end
+
+    local function mask_value(v, depth)
+      if type(v) == "string" then
+        return mask_text(v)
+      elseif type(v) == "table" and depth < 6 then
+        for k, inner in pairs(v) do
+          if type(k) == "string" and secret_keys[k:lower()] then
+            v[k] = "***"
+          else
+            v[k] = mask_value(inner, depth + 1)
+          end
+        end
+      end
+      return v
+    end
+
+    function mask(tag, timestamp, record)
+      local kube = record["kubernetes"]
+      record["kubernetes"] = nil -- metadata is ours, not user data: leave it untouched
+      record = mask_value(record, 0)
+      record["kubernetes"] = kube
+      return 2, timestamp, record
+    end
+
+config:
+  service: |
+    [SERVICE]
+        Daemon Off
+        Flush {{ .Values.flush }}
+        Log_Level {{ .Values.logLevel }}
+        Parsers_File /fluent-bit/etc/parsers.conf
+        Parsers_File /fluent-bit/etc/conf/custom_parsers.conf
+        HTTP_Server On
+        HTTP_Listen 0.0.0.0
+        HTTP_Port {{ .Values.metricsPort }}
+        Health_Check On
+        storage.path /var/log/flb-storage/
+        storage.backlog.mem_limit 16M
+
+  # Container logs only (no host journal). DB remembers how far each file was read, so a
+  # restarted pod doesn't send everything again. Fluent Bit's own logs are skipped.
+  inputs: |
+    [INPUT]
+        Name tail
+        Path /var/log/containers/*.log
+        Exclude_Path /var/log/containers/fluent-bit-*.log
+        multiline.parser cri, docker
+        Tag kube.*
+        DB /var/log/flb_kube.db
+        Mem_Buf_Limit 10MB
+        storage.type filesystem
+        Skip_Long_Lines On
+        Refresh_Interval 10
+
+  # 1. Add namespace, pod and container names; turn a JSON log line into fields.
+  # 2. Mask secrets and e-mail addresses (scripts/mask.lua).
+  filters: |
+    [FILTER]
+        Name kubernetes
+        Match kube.*
+        Merge_Log On
+        Keep_Log Off
+        Labels Off
+        Annotations Off
+        K8S-Logging.Parser On
+        K8S-Logging.Exclude On
+
+    [FILTER]
+        Name lua
+        Match kube.*
+        script /fluent-bit/scripts/mask.lua
+        call mask
+
+  # One stream per container: <namespace>.<pod>.<container>. auto_create_group Off: the
+  # group comes from Terraform, and the role can't create groups anyway.
+  outputs: |
+    [OUTPUT]
+        Name cloudwatch_logs
+        Match kube.*
+        region ${AWS_REGION}
+        log_group_name ${LOG_GROUP_NAME}
+        log_stream_prefix unknown.
+        log_stream_template $kubernetes['namespace_name'].$kubernetes['pod_name'].$kubernetes['container_name']
+        auto_create_group Off
+        workers 1
+        Retry_Limit 5
