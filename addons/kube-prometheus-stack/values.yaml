@@ -34,7 +34,8 @@ grafana:
   # are not saved back. Data sources come from here, never the UI.
   #
   # AWS access by EKS Pod Identity: the infrastructure repository links role <prefix>-grafana
-  # (X-Ray read only) to monitoring/grafana. A fixed name, so the link doesn't depend on the chart.
+  # (X-Ray read, CloudWatch metrics read) to monitoring/grafana. A fixed name, so the link
+  # doesn't depend on the chart.
   serviceAccount:
     name: grafana
   # Traces live in AWS X-Ray (addons/observability); this plugin lets Grafana read them
@@ -47,4 +48,13 @@ grafana:
       editable: false
       jsonData:
         authType: default # AWS SDK default chain = the Pod Identity role
+        defaultRegion: us-east-1
+    # AWS metrics (RDS, ElastiCache, ALB, CloudFront, WAF). Built into Grafana, no plugin.
+    # Dashboard: addons/observability/monitoring/dashboard-aws-resources.yaml
+    - name: CloudWatch
+      uid: cloudwatch
+      type: cloudwatch
+      editable: false
+      jsonData:
+        authType: default # same Pod Identity role; it has metrics read only, no logs
         defaultRegion: us-east-1

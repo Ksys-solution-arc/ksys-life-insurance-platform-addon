@@ -7,3 +7,4 @@ resources:
   - alerts-kong.yaml
   - alerts-observability.yaml
   - dashboard-kong-partners.yaml
+  - dashboard-aws-resources.yaml
