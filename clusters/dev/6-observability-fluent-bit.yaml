@@ -1,0 +1,41 @@
+# Fluent Bit, sends every container log to CloudWatch Logs (dev). Settings live in addons/observability/fluent-bit/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fluent-bit
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://fluent.github.io/helm-charts
+      chart: fluent-bit
+      targetRevision: 0.59.1
+      helm:
+        releaseName: fluent-bit
+        valueFiles:
+          - $values/addons/observability/fluent-bit/values.yaml
+          - $values/addons/observability/fluent-bit/values-dev.yaml
+    - repoURL: git@github.com:Ksys-solution-arc/ksys-life-insurance-platform-addon.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    managedNamespaceMetadata:
+      labels:
+        istio.io/dataplane-mode: "ambient"
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

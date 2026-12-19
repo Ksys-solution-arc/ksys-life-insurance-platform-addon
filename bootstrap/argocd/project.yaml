@@ -19,6 +19,7 @@ spec:
     - https://charts.konghq.com
     - https://blob.istio.io/istio-release/charts
     - https://open-telemetry.github.io/opentelemetry-helm-charts
+    - https://fluent.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*"
